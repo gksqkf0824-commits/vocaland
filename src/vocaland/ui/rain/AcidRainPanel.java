@@ -70,7 +70,7 @@ import vocaland.ui.util.LogoIcon;
  * showGameOver()      : 결과 안내창 (점수, 레벨, 코인, 놓친 단어 수, 오답 보기/다시하기/메인으로)
  * showWrongNote()     : 오답 노트 (놓친 단어를 한 번씩, 많이 놓친 순, 2번 이상은 ×N 표시, 정답은 노란 네모로 가리고 클릭할 때마다 공개/가리기)
  * addReview()         : 오른쪽 오답 복습 목록에 추가 (이미 있는 단어면 줄을 늘리지 않고 "(×N)"으로 갱신)
- * createHeader()      : 상단 (게임 영역 가운데 제목, 남은 기회, 점수, 메인으로)
+ * createHeader()      : 상단 (왼쪽 위 제목, 남은 기회, 점수, 메인으로)
  * createCenter()      : 가운데 (게임 영역, 오른쪽 오답 복습 목록)
  * createInputField()  : 게임 영역 바닥에 놓이는 반투명 입력칸
  * sampleWords()       : 화면 단독 실행용 예제 단어 (실제 앱은 words.txt 사용)
@@ -522,10 +522,8 @@ public class AcidRainPanel extends BackgroundPanel {
                 Dimension r = right.getPreferredSize();
                 Dimension t = title.getPreferredSize();
                 int rightX = getWidth() - r.width;
-                int gameWidth = getWidth() - REVIEW_WIDTH - CENTER_GAP;
-                int titleX = Math.max(0, Math.min((gameWidth - t.width) / 2, rightX - t.width - 10));
                 right.setBounds(rightX, (getHeight() - r.height) / 2, r.width, r.height);
-                title.setBounds(titleX, (getHeight() - t.height) / 2, t.width, t.height);
+                title.setBounds(0, (getHeight() - t.height) / 2, t.width, t.height);
             }
         };
         header.setOpaque(false);
