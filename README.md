@@ -37,13 +37,26 @@
 ```
 vocaland/
 ├── data/                  # 텍스트 데이터 파일
-├── images/                # 캐릭터, 농구공, 배경 등 이미지
+├── docs/                  # 기능별 상세 문서 (BE_STUDY_README.md)
+├── images/                # 캐릭터, 농구공, 배경, 로고 등 이미지
+├── tests/vocaland/        # 자동 검증 테스트
 └── src/vocaland/
     ├── Main.java          # 프로그램 시작점
-    ├── model/             # 데이터 클래스 (Word, User, Record ...)
+    ├── model/             # 데이터 클래스 (Word, User, StudyRecord, WordCard)
     ├── repository/        # 파일 읽기 / 쓰기
-    ├── service/           # 퀴즈 출제, 점수·코인, 랭킹, 구매 로직
-    └── ui/                # Swing 화면 (JFrame, JPanel)
+    ├── service/           # 단어 출제, 점수·코인, 랭킹, 구매 로직
+    └── ui/                # Swing 화면
+        ├── MainFrame.java # 화면 전환
+        ├── login/         # 프로필 입력·생성
+        ├── lobby/         # 메인 화면
+        ├── study/         # 단어 학습, 카드 짝 맞추기
+        ├── rain/          # 산성비 게임
+        ├── basketball/    # 농구 게임
+        ├── store/         # 상점
+        ├── scoreboard/    # 스코어보드
+        ├── components/    # 공통 UI 컴포넌트
+        ├── theme/         # 색상·폰트
+        └── util/          # 이미지 로딩·크기 조절
 ```
 
 <br>
@@ -52,17 +65,18 @@ vocaland/
 
 | 파일 | 내용 | 예시 |
 |---|---|---|
-| `words.txt` | 단어 ID, 영어, 뜻, 테마, 난이도 | `W001\|apple\|사과\|음식\|중급` |
+| `words.txt` | 단어 ID, 영어, 뜻, 테마, 난이도 | `W001\|apple\|사과\|음식\|초급` |
 | `records.txt` | 사용자 ID, 단어 ID, 정답 여부, 날짜 | `U001\|W001\|오답\|2026-11-01` |
 | `users.txt` | 사용자 ID, 닉네임, 누적 경험치, 코인 | `U001\|조용현\|120\|350` |
-| `scores.txt` | 사용자 ID, 게임 점수, 플레이 날짜 | |
-| `items.txt` | 아이템 ID, 이름, 적용 대상, 가격, 이미지 경로 | |
-| `inventory.txt` | 사용자 ID, 보유 아이템 ID | |
+| `scores.txt` | 사용자 ID, 게임(`RAIN`/`BASKETBALL`), 난이도, 점수, 플레이 일시 | `U001\|RAIN\|NORMAL\|300\|2026-11-22T23:54:13` |
+| `items.txt` | 아이템 ID, 이름, 종류(`CHARACTER`/`BALL`/`HOOP`/`BACKGROUND`), 가격, 이미지 경로 | `C04\|산타 기룡이\|CHARACTER\|1200\|images/store/character/giryong_santa.png` |
+| `inventory.txt` | 사용자 ID, 보유 아이템 ID, 장착 여부 | `U001\|B01\|true` |
 | `review_words.txt` | 사용자가 ‘다시 볼 단어’로 표시한 목록 (사용자 ID, 단어 ID) | `U001\|W001` |
+| `session.txt` | 현재 로그인한 사용자 ID (로그아웃 시 비움) | `U001` |
 
 > 모든 파일은 **UTF-8** 인코딩, **상대경로(`data/...`)** 로 접근합니다.  
 > `#`으로 시작하는 줄은 설명(주석)이라 읽을 때 건너뜁니다.  
-> 단어 난이도는 영어 길이 기준입니다: 4글자 이하 `초급`, 5~6글자 `중급`, 7글자 이상 `고급`.  
+> 단어는 총 600개이며 `초급`·`중급`·`고급` 난이도별로 200개씩 들어 있습니다.  
 > 파일 읽기/쓰기는 `repository/TextFileStore`를 사용해 형식을 통일합니다. 사용 예시는 `UserRepository`를 참고하세요.
 
 <br>
@@ -71,7 +85,7 @@ vocaland/
 
 1. 레포지토리 클론
    ```bash
-   git clone https://github.com/<계정>/vocaland.git
+   git clone https://github.com/gksqkf0824-commits/vocaland.git
    ```
 2. VS Code에서 `vocaland` 폴더 열기  
    (확장 프로그램 **Extension Pack for Java** 설치 필요)
@@ -98,9 +112,10 @@ vocaland/
 ## 🤝 협업 규칙
 
 ### 브랜치
-- `main` : 항상 실행 가능한 상태 유지, **직접 push 금지**
+- `main` : 최종 제출용, 항상 실행 가능한 상태 유지, **직접 push 금지**
+- `develop` : 기능 브랜치를 모아 통합·테스트하는 브랜치
 - `feature/기능명` : 기능별 작업 브랜치  
-  예) `feature/be-core`, `feature/fe-basketball`
+  예) `feature/be-core`, `feature/be-study`, `feature/basketball`
 
 ### 프론트엔드 브랜치별 작업 범위
 
@@ -108,15 +123,17 @@ vocaland/
 |---|---|
 | `feature/main_ui` | 메인 화면, 화면 전환 |
 | `feature/study` | 단어 학습 및 카드 짝 맞추기 복습 |
-| `feature/game` | 산성비 게임 및 농구 게임 |
+| `feature/game` | 산성비 게임 |
+| `feature/basketball` | 농구 게임 |
 | `feature/store` | 상점 및 스킨 선택·적용 |
 | `feature/scoreboard` | 게임별 최고 점수 및 사용자 순위 표시 |
 
 ### 작업 흐름
-1. 작업 전 `git pull origin main` 으로 최신화
+1. 작업 전 `git pull origin develop` 으로 최신화
 2. `git checkout -b feature/기능명` 으로 브랜치 생성
 3. 작업 후 커밋 → `git push origin feature/기능명`
-4. GitHub에서 Pull Request 생성 → 리뷰 후 `main`에 merge
+4. GitHub에서 `develop`으로 Pull Request 생성 → 리뷰 후 merge
+5. 통합 테스트가 끝나면 `develop` → `main`으로 Pull Request 후 merge
 
 ### 커밋 메시지
 | 태그 | 의미 |
@@ -130,7 +147,9 @@ vocaland/
 
 예) `feat: 농구 게임 골대 판정 구현`
 
-## 로컬 프로필과 저장 데이터
+<br>
+
+## 💾 로컬 프로필과 저장 데이터
 
 프로젝트 루트에서 `src/vocaland/Main.java`를 실행하면 이름 입력 화면이 열립니다.
 기존 이름은 해당 프로필을 불러오고, 새 이름은 프로필을 만듭니다. 로그인 상태는
@@ -143,12 +162,29 @@ vocaland/
 - 랭킹은 게임별 사용자 최고 점수로 계산합니다. 현재는 난이도를 합쳐 비교합니다.
 - 새 프로필은 코인 0개와 기본 캐릭터·농구공·배경으로 시작합니다.
 - 구매와 장착 상태, 사용자별 복습 목록은 재실행 후에도 유지됩니다.
-- 파일 형식과 기록 정책은 `data/FORMAT.txt`에 설명되어 있습니다.
+- 파일별 형식은 위의 [데이터 구성](#-데이터-구성) 표를 참고하세요.
 
-자동 검증은 실제 사용자 파일을 수정하지 않고 임시 디렉터리에서 실행합니다.
+<br>
+
+## ✅ 자동 검증
+
+`tests/vocaland/`의 테스트는 실제 사용자 파일을 수정하지 않고 임시 디렉터리에서 실행합니다.
+
+| 테스트 | 검증 내용 |
+|---|---|
+| `LocalDataIntegrationTest` | 로그인·세션, 사용자별 데이터 분리, 보상, 랭킹, 인벤토리, 저장 유지 |
+| `LearningFlowTest` | 복습 목록 저장, 20단어 학습, 6쌍 짝 맞추기 |
+| `SharedAssetsTest` | 단어 파일 읽기, 난이도별 단어 수, 이미지 크기 조절 |
+| `StorePerformanceTest` | 상점 이미지 캐시, 탭 전환 속도, 미리보기 |
+
+프로젝트 루트에서 실행합니다 (Git Bash 또는 macOS/Linux 터미널).
 
 ```bash
 build_dir=$(mktemp -d)
-javac -encoding UTF-8 --release 17 -d "$build_dir" $(rg --files src tests -g '*.java')
-java -Djava.awt.headless=true -cp "$build_dir" vocaland.LocalDataIntegrationTest
+javac -encoding UTF-8 --release 17 -d "$build_dir" $(find src tests -name '*.java')
+for t in LocalDataIntegrationTest LearningFlowTest SharedAssetsTest StorePerformanceTest; do
+  java -Djava.awt.headless=true -cp "$build_dir" vocaland.$t
+done
 ```
+
+모든 테스트가 통과하면 각각 `PASS: ...`가 출력됩니다.
