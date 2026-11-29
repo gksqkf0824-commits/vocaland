@@ -1,63 +1,80 @@
 package vocaland.ui.rain;
 
-import vocaland.ui.util.ImagePaths;
-
 import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.Image;
+import java.awt.Insets;
+import java.awt.LayoutManager;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import javax.imageio.ImageIO;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
-import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
+import javax.swing.DefaultListModel;
 import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
-import vocaland.ui.components.RoundedButton;
-import vocaland.ui.util.LogoIcon;
-import vocaland.ui.components.RoundedPanel;
-import vocaland.ui.components.RoundedBorder;
 import vocaland.ui.components.BackgroundPanel;
+import vocaland.ui.components.GamePopupCard;
+import vocaland.ui.components.RoundedBorder;
+import vocaland.ui.components.RoundedButton;
+import vocaland.ui.components.RoundedPanel;
 import vocaland.ui.theme.Theme;
+import vocaland.ui.util.ImageAssets;
+import vocaland.ui.util.ImagePaths;
+import vocaland.ui.util.LogoIcon;
 
 /*
  * AcidRainPanel - 산성비 게임 화면 (화면 조립, 타이머, 입력 처리)
  *
- * start() / stop()  : 화면에 들어올 때 시작 대기 상태로, 나갈 때 타이머 정지
- * setOnBackToMain() : ← 메인으로 버튼을 눌렀을 때 실행할 코드 등록 (화면 전환용)
- * setOnGameOver()   : 게임이 끝났을 때 점수·레벨·놓친 단어를 받을 코드 등록 (백엔드용)
- * startGame()       : 고른 모드로 게임 시작
- * tick()            : 타이머가 0.03초마다 호출, 게임 진행 후 화면 갱신
- * submitAnswer()    : 입력값을 판정하고 정답/오답 표시
- * endGame()         : 게임 오버 처리
- * showReady()       : 시작 대기 안내창 (모드 선택, 시작하기)
- * showGameOver()    : 게임 오버 안내창 (점수, 다시하기, 메인으로)
- * createHeader()    : 상단 (제목, 남은 기회, 점수, 메인으로)
- * createCenter()    : 가운데 (게임 영역, 오답 복습 목록)
- * createInputBar()  : 하단 (안내 문구, 입력창, 입력 버튼, 정답 표시)
- * sampleWords()     : 화면 단독 실행용 예제 단어 (실제 앱은 words.txt 사용)
- * main()            : 혼자 테스트용 실행
+ * start() / stop()    : 화면에 들어올 때 시작 대기 상태로, 나갈 때 타이머 정지
+ * setOnBackToMain()   : ← 메인으로 버튼을 눌렀을 때 실행할 코드 등록 (화면 전환용)
+ * setOnGameOver()     : 게임이 끝났을 때 점수·레벨·놓친 단어를 받을 코드 등록 (백엔드용)
+ * setOnCoinsEarned()  : 게임이 끝났을 때 얻은 코인을 받을 코드 등록 (상점 연결용)
+ * setOnAnswer()       : 단어를 맞히거나 놓칠 때마다 (영어 단어, 정답 여부) 전달 (학습 기록용)
+ * setCharacterImage() : 게임 영역에 서 있을 내 캐릭터 이미지 경로 (상점에서 장착한 것, null이면 기본)
+ * setWords()          : 다음 판부터 쓸 단어 목록 교체 (오답 가중치 반영용)
+ * startGame()         : 고른 모드로 게임 시작
+ * tick()              : 타이머가 0.03초마다 호출, 게임 진행 후 화면 갱신
+ * submitAnswer()      : 입력값 판정, 정답 점수·하트·레벨업을 단어 위치에 표시
+ * endGame()           : 게임 오버 처리, 점수와 코인 전달
+ * showReady()         : 시작 안내창 (모드 선택, 시작하기)
+ * showGameOver()      : 결과 안내창 (점수, 레벨, 코인, 놓친 단어 수, 오답 보기/다시하기/메인으로)
+ * showWrongNote()     : 오답 노트 (놓친 단어를 한 번씩, 많이 놓친 순, 2번 이상은 ×N 표시, 정답은 노란 네모로 가리고 클릭할 때마다 공개/가리기)
+ * addReview()         : 오른쪽 오답 복습 목록에 추가 (이미 있는 단어면 줄을 늘리지 않고 "(×N)"으로 갱신)
+ * createHeader()      : 상단 (왼쪽 위 제목, 남은 기회, 점수, 메인으로)
+ * createCenter()      : 가운데 (게임 영역, 오른쪽 오답 복습 목록)
+ * createInputField()  : 게임 영역 바닥에 놓이는 반투명 입력칸
+ * sampleWords()       : 화면 단독 실행용 예제 단어 (실제 앱은 words.txt 사용)
+ * main()              : 혼자 테스트용 실행
  */
 public class AcidRainPanel extends BackgroundPanel {
 
@@ -66,33 +83,34 @@ public class AcidRainPanel extends BackgroundPanel {
     }
 
     private static final int TICK_MS = 30;
+    private static final int REVIEW_WIDTH = 280;
+    private static final int CENTER_GAP = 14;
     private static final Color BACKGROUND = new Color(250, 251, 248);
     private static final Color CORRECT = new Color(46, 140, 70);
     private static final Color WRONG = new Color(210, 70, 60);
+    private static final Color HEART = new Color(220, 50, 60);
+    private static final Color NOTE_BACK = new Color(225, 242, 252);
+    private static final Color COVER = new Color(255, 214, 79);
+    private static final Color BORDER_GREEN = new Color(181, 222, 103);
+    private static final Color SPLASH = new Color(90, 170, 235);
 
     private final RainGame game;
     private final RainGameCanvas canvas;
     private final Timer gameTimer = new Timer(TICK_MS, e -> tick());
-    private final Timer feedbackTimer;
 
     private final HeartsView hearts = new HeartsView();
     private final JLabel scoreLabel = new JLabel();
-
+    private final JTextField inputField = createInputField();
+    private final JPanel overlay = new GamePopupCard();
     private final DefaultListModel<String> reviewModel = new DefaultListModel<>();
+    private final Map<String, Integer> reviewCounts = new LinkedHashMap<>();
     private final JLabel reviewTitle = new JLabel();
-
-    private final JLabel guideLabel = new JLabel();
-    private final JTextField inputField = new JTextField();
-    private final JButton submitButton = new RoundedButton("입력", 14);
-    private final JLabel feedbackLabel = new JLabel(" ");
-
-    private final JPanel overlay = new vocaland.ui.components.GamePopupCard();
     private InputMode selectedMode = InputMode.SPELLING;
 
     private Runnable onBackToMain;
     private GameOverListener onGameOver;
-    private java.util.function.BiConsumer<String, Boolean> onAnswer;
-    public void setOnAnswer(java.util.function.BiConsumer<String, Boolean> listener) { onAnswer = listener; }
+    private IntConsumer onCoinsEarned;
+    private BiConsumer<String, Boolean> onAnswer;
 
     public AcidRainPanel() {
         this(sampleWords());
@@ -101,19 +119,17 @@ public class AcidRainPanel extends BackgroundPanel {
     public AcidRainPanel(List<String[]> words) {
         game = new RainGame(words);
         canvas = new RainGameCanvas(game);
-
-        feedbackTimer = new Timer(1200, e -> feedbackLabel.setText(" "));
-        feedbackTimer.setRepeats(false);
+        canvas.setOverlay(overlay);
+        canvas.setInput(inputField);
+        canvas.setCharacter(null);
 
         setLayout(new BorderLayout(0, 14));
         setBackground(BACKGROUND);
-        setBorder(new EmptyBorder(12, 28, 20, 28));
+        setBorder(new EmptyBorder(18, 28, 20, 28));
 
         add(createHeader(), BorderLayout.NORTH);
         add(createCenter(), BorderLayout.CENTER);
-        add(createInputBar(), BorderLayout.SOUTH);
 
-        canvas.add(overlay);
         showReady();
     }
 
@@ -123,7 +139,6 @@ public class AcidRainPanel extends BackgroundPanel {
 
     public void stop() {
         gameTimer.stop();
-        feedbackTimer.stop();
     }
 
     public void setOnBackToMain(Runnable onBackToMain) {
@@ -134,14 +149,32 @@ public class AcidRainPanel extends BackgroundPanel {
         this.onGameOver = onGameOver;
     }
 
+    public void setOnCoinsEarned(IntConsumer onCoinsEarned) {
+        this.onCoinsEarned = onCoinsEarned;
+    }
+
+    public void setCharacterImage(String path) {
+        canvas.setCharacter(path);
+    }
+
+    public void setWords(List<String[]> words) {
+        game.setWordPool(words);
+    }
+
+    public void setOnAnswer(BiConsumer<String, Boolean> onAnswer) {
+        this.onAnswer = onAnswer;
+    }
+
     private void startGame() {
         game.start(selectedMode);
         reviewModel.clear();
+        reviewCounts.clear();
+        canvas.clearPopups();
         overlay.setVisible(false);
 
-        guideLabel.setText(selectedMode.getGuide());
         inputField.setText("");
-        setInputEnabled(true);
+        inputField.setVisible(true);
+        inputField.setEnabled(true);
         refreshStatus();
 
         gameTimer.start();
@@ -152,14 +185,18 @@ public class AcidRainPanel extends BackgroundPanel {
         List<FallingWord> landed = game.update(TICK_MS, canvas.getAreaWidth(), canvas.getGroundY());
 
         for (FallingWord word : landed) {
-            if (onAnswer != null) onAnswer.accept(word.getEnglish(), false);
-            reviewModel.addElement(word.getReviewText());
-            showFeedback("놓쳤어요! 기회 -1", WRONG);
+            if (onAnswer != null) {
+                onAnswer.accept(word.getEnglish(), false);
+            }
+            addReview(word.getReviewText());
+            canvas.reactMiss();
+            canvas.addPopup(word.isHeart() ? "♥ -1" : "놓침 -1", word.getX(), canvas.getGroundY() - 12, WRONG);
         }
         if (!landed.isEmpty()) {
             refreshStatus();
         }
 
+        canvas.updatePopups(TICK_MS);
         if (game.getState() == RainGame.State.GAME_OVER) {
             endGame();
         }
@@ -174,19 +211,24 @@ public class AcidRainPanel extends BackgroundPanel {
         }
 
         int levelBefore = game.getLevel();
-        FallingWord matching = game.getFallingWords().stream()
-                .filter(w -> w.isAnswer(input, selectedMode)).findFirst().orElse(null);
-        int points = game.submit(input);
-        if (points > 0 && matching != null && onAnswer != null) onAnswer.accept(matching.getEnglish(), true);
+        FallingWord hit = game.submit(input);
+        if (hit == null) {
+            return;
+        }
+        if (onAnswer != null) {
+            onAnswer.accept(hit.getEnglish(), true);
+        }
 
-        if (points > 0) {
-            String text = "정답 +" + points + "점";
-            if (game.getLevel() > levelBefore) {
-                text += "  Lv." + game.getLevel() + "!";
-            }
-            showFeedback(text, CORRECT);
-        } else {
-            showFeedback("오답!", WRONG);
+        double y = hit.getY() + FallingWord.BOX_HEIGHT / 2.0;
+        canvas.addSplash(hit.getX(), y, hit.isHeart() ? HEART : SPLASH);
+        canvas.reactCorrect();
+        canvas.addPopup("+" + game.getLastPoints(), hit.getX(), y, CORRECT);
+        if (hit.isHeart()) {
+            canvas.addPopup("♥ +1", hit.getX(), y - 30, HEART);
+        }
+        if (game.getLevel() > levelBefore) {
+            canvas.showLevelUp(game.getLevel());
+            canvas.reactLevelUp();
         }
         refreshStatus();
         canvas.repaint();
@@ -194,11 +236,16 @@ public class AcidRainPanel extends BackgroundPanel {
 
     private void endGame() {
         gameTimer.stop();
-        setInputEnabled(false);
+        canvas.clearPopups();
+        inputField.setEnabled(false);
+        inputField.setVisible(false);
         showGameOver();
 
         if (onGameOver != null) {
             onGameOver.onGameOver(game.getScore(), game.getLevel(), new ArrayList<>(game.getMissedWords()));
+        }
+        if (onCoinsEarned != null && game.getCoins() > 0) {
+            onCoinsEarned.accept(game.getCoins());
         }
     }
 
@@ -209,57 +256,64 @@ public class AcidRainPanel extends BackgroundPanel {
         }
     }
 
+    private void addReview(String text) {
+        int count = reviewCounts.merge(text, 1, Integer::sum);
+        String shown = count > 1 ? text + " (×" + count + ")" : text;
+        if (count == 1) {
+            reviewModel.addElement(shown);
+            return;
+        }
+        int index = 0;
+        for (String key : reviewCounts.keySet()) {
+            if (key.equals(text)) {
+                break;
+            }
+            index++;
+        }
+        reviewModel.set(index, shown);
+    }
+
     private void refreshStatus() {
         hearts.setLives(game.getLives());
-        scoreLabel.setText((scoreLabel.getIcon() == null ? "점수 " : "")
-                + String.format("%,d", game.getScore()));
+        scoreLabel.setText((scoreLabel.getIcon() == null ? "점수 " : "") + String.format("%,d", game.getScore()));
         scoreLabel.getAccessibleContext().setAccessibleName("점수 " + game.getScore());
         reviewTitle.setText("오답 복습 (" + reviewModel.size() + ")");
-    }
-
-    private void showFeedback(String text, Color color) {
-        feedbackLabel.setText(text);
-        feedbackLabel.setForeground(color);
-        feedbackTimer.restart();
-    }
-
-    private void setInputEnabled(boolean enabled) {
-        inputField.setEnabled(enabled);
-        submitButton.setEnabled(enabled);
     }
 
     private void showReady() {
         stop();
         game.reset();
         reviewModel.clear();
-        setInputEnabled(false);
-        guideLabel.setText(selectedMode.getGuide());
-        feedbackLabel.setText(" ");
+        reviewCounts.clear();
+        canvas.clearPopups();
+        inputField.setEnabled(false);
+        inputField.setVisible(false);
         refreshStatus();
 
         overlay.removeAll();
+        overlay.add(centered(label("단어가 바닥에 닿기 전에 정답을 입력하세요!", 20)));
+        overlay.add(Box.createVerticalStrut(4));
+        overlay.add(centered(label("빨간 하트 단어를 맞히면 목숨 +1", 18, HEART)));
+        overlay.add(Box.createVerticalStrut(24));
+        overlay.add(centered(label("모드 선택", 21)));
+        overlay.add(Box.createVerticalStrut(12));
 
-        overlay.add(centered(label("단어가 바닥에 닿기 전에 정답을 입력하세요", 20)));
-        overlay.add(Box.createVerticalStrut(20));
-
-        JPanel modes = transparent(new FlowLayout(FlowLayout.CENTER, 10, 0));
+        JPanel modes = transparent(new FlowLayout(FlowLayout.CENTER, 14, 0));
         for (InputMode mode : InputMode.values()) {
-            JButton button = new RoundedButton(modeText(mode), 14);
-            button.setFont(font(15));
+            JButton button = button((mode == selectedMode ? "● " : "○ ") + mode.getLabel(), 19);
             button.addActionListener(e -> {
                 selectedMode = mode;
                 showReady();
             });
             modes.add(button);
         }
-        overlay.add(modes);
-        overlay.add(Box.createVerticalStrut(8));
-        overlay.add(centered(label(selectedMode.getGuide(), 14)));
-        overlay.add(Box.createVerticalStrut(18));
+        overlay.add(centered(modes));
+        overlay.add(Box.createVerticalStrut(12));
+        overlay.add(centered(label(selectedMode.getGuide(), 18)));
+        overlay.add(Box.createVerticalStrut(24));
 
-        JButton startButton = new RoundedButton("시작하기", 16);
-        startButton.setFont(font(20));
-        ImageIcon startIcon = loadLabelIcon(ImagePaths.TEXT_START, 100, 30);
+        JButton startButton = button("시작하기", 26);
+        ImageIcon startIcon = loadLabelIcon(ImagePaths.TEXT_START, 130, 40);
         if (startIcon != null) {
             startButton.setIcon(startIcon);
             startButton.setText("");
@@ -268,99 +322,165 @@ public class AcidRainPanel extends BackgroundPanel {
         startButton.addActionListener(e -> startGame());
         overlay.add(centered(startButton));
 
-        overlay.setVisible(true);
-        overlay.revalidate();
-        canvas.repaint();
+        refreshOverlay();
     }
 
     private void showGameOver() {
         overlay.removeAll();
-        JLabel gameOverTitle = label("게임 오버", 30);
-        ImageIcon gameOverIcon = loadLabelIcon(ImagePaths.GAME_GAME_OVER, 240, 70);
+        JLabel gameOverTitle = label("게임 오버", 42);
+        ImageIcon gameOverIcon = loadLabelIcon(ImagePaths.GAME_GAME_OVER, 280, 82);
         if (gameOverIcon != null) {
             gameOverTitle.setIcon(gameOverIcon);
             gameOverTitle.setText("");
         }
         gameOverTitle.getAccessibleContext().setAccessibleName("게임 오버");
         overlay.add(centered(gameOverTitle));
-        overlay.add(Box.createVerticalStrut(10));
+        overlay.add(Box.createVerticalStrut(16));
         overlay.add(centered(label("점수 " + String.format("%,d", game.getScore())
-                + "   ·   Lv." + game.getLevel(), 20)));
+                + "   ·   Lv." + game.getLevel(), 27)));
         overlay.add(Box.createVerticalStrut(6));
-        overlay.add(centered(label("오답은 오른쪽에서 확인하세요.", 14)));
-        overlay.add(Box.createVerticalStrut(18));
+        int uniqueMissed = game.getUniqueMissedWords().size();
+        int totalMissed = game.getMissedWords().size();
+        overlay.add(centered(label("코인 +" + game.getCoins()
+                + "   ·   놓친 단어 " + uniqueMissed + "개"
+                + (totalMissed > uniqueMissed ? " (총 " + totalMissed + "번)" : ""), 21)));
+        overlay.add(Box.createVerticalStrut(26));
 
-        JPanel buttons = transparent(new FlowLayout(FlowLayout.CENTER, 10, 0));
-        JButton retry = new RoundedButton("다시하기", 14);
-        retry.setFont(font(17));
+        JPanel buttons = transparent(new FlowLayout(FlowLayout.CENTER, 14, 0));
+        JButton wrong = button("오답 보기", 22);
+        wrong.setEnabled(!game.getMissedWords().isEmpty());
+        wrong.addActionListener(e -> showWrongNote());
+        JButton retry = button("다시하기", 22);
         retry.addActionListener(e -> {
             List<String> keep = new ArrayList<>();
             for (int i = 0; i < reviewModel.size(); i++) {
                 keep.add(reviewModel.get(i));
             }
+            Map<String, Integer> keepCounts = new LinkedHashMap<>(reviewCounts);
             showReady();
             keep.forEach(reviewModel::addElement);
+            reviewCounts.putAll(keepCounts);
             refreshStatus();
         });
-        JButton main = new RoundedButton("메인으로", 14);
-        main.setFont(font(17));
+        JButton main = button("메인으로", 22);
         main.addActionListener(e -> goToMain());
+        buttons.add(wrong);
         buttons.add(retry);
         buttons.add(main);
-        overlay.add(buttons);
+        overlay.add(centered(buttons));
 
+        refreshOverlay();
+    }
+
+    private void showWrongNote() {
+        List<FallingWord> missed = game.getUniqueMissedWords();
+        missed.sort((a, b) -> Integer.compare(game.getMissCount(b.getEnglish()), game.getMissCount(a.getEnglish())));
+        InputMode mode = game.getMode();
+
+        overlay.removeAll();
+        overlay.add(centered(label("오답 노트 (" + missed.size() + ")", 24)));
+        overlay.add(Box.createVerticalStrut(4));
+        overlay.add(centered(label("노란 칸을 누르면 정답이 보이고, 다시 누르면 가려져요.", 14)));
+        overlay.add(Box.createVerticalStrut(12));
+
+        Font wordFont = font(18);
+        FontMetrics fm = getFontMetrics(wordFont);
+        int coverWidth = 0;
+        for (FallingWord word : missed) {
+            coverWidth = Math.max(coverWidth, fm.stringWidth(word.getAnswerText(mode)));
+        }
+        coverWidth += 28;
+
+        JPanel rows = new JPanel(new GridBagLayout());
+        rows.setBackground(NOTE_BACK);
+        rows.setBorder(new EmptyBorder(10, 16, 10, 16));
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(4, 6, 4, 6);
+        for (int i = 0; i < missed.size(); i++) {
+            FallingWord word = missed.get(i);
+            c.gridy = i;
+
+            c.gridx = 0;
+            c.anchor = GridBagConstraints.EAST;
+            JLabel shown = label(word.getDisplayText(mode), 18);
+            rows.add(shown, c);
+
+            c.gridx = 1;
+            c.anchor = GridBagConstraints.CENTER;
+            rows.add(label("→", 18), c);
+
+            c.gridx = 2;
+            c.anchor = GridBagConstraints.WEST;
+            rows.add(new AnswerCell(word.getAnswerText(mode), wordFont, coverWidth), c);
+
+            int count = game.getMissCount(word.getEnglish());
+            if (count > 1) {
+                c.gridx = 3;
+                JLabel times = label("×" + count, 18);
+                times.setForeground(WRONG);
+                rows.add(times, c);
+            }
+        }
+        c.gridy = missed.size();
+        c.gridx = 0;
+        c.gridwidth = 4;
+        c.weighty = 1;
+        rows.add(Box.createVerticalGlue(), c);
+
+        JScrollPane scroll = new JScrollPane(rows);
+        scroll.setBorder(new RoundedBorder(BORDER_GREEN, 2));
+        scroll.getViewport().setBackground(NOTE_BACK);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        int listHeight = Math.min(300, rows.getPreferredSize().height + 4);
+        scroll.setPreferredSize(new Dimension(Math.max(360, rows.getPreferredSize().width + 24), listHeight));
+        scroll.setMaximumSize(scroll.getPreferredSize());
+        overlay.add(centered(scroll));
+        overlay.add(Box.createVerticalStrut(16));
+
+        JButton back = button("← 결과로", 16);
+        back.addActionListener(e -> showGameOver());
+        overlay.add(centered(back));
+
+        refreshOverlay();
+    }
+
+    private void refreshOverlay() {
         overlay.setVisible(true);
+        canvas.revalidate();
+        canvas.doLayout();
         overlay.revalidate();
         canvas.repaint();
     }
 
-    private String modeText(InputMode mode) {
-        return (mode == selectedMode ? "● " : "○ ") + mode.getLabel();
-    }
-
     private JComponent createHeader() {
-        JPanel header = transparent(new BorderLayout());
-
-        JLabel title = label("산성비 게임", 30);
-        ImageIcon titleIcon = LogoIcon.load(ImagePaths.LOGO_RAIN, 190, 61);
-        if (titleIcon != null) {
-            title.setIcon(titleIcon);
-            title.setText("");
-        }
-        title.getAccessibleContext().setAccessibleName("산성비 게임");
-        title.setVerticalAlignment(JLabel.TOP);
-        header.add(title, BorderLayout.WEST);
-
         JPanel right = transparent(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+
         right.setBorder(new EmptyBorder(6, 0, 0, 0));
 
-        JPanel livesBox = transparent(new FlowLayout(FlowLayout.CENTER, 8, 0));
-        JLabel lifeTextLabel = label("남은 기회", 15);
-        ImageIcon healthIcon = new ImageIcon(ImagePaths.ROOT + ImagePaths.TEXT_HEALTH);
-        if (healthIcon.getIconWidth() > 0 && healthIcon.getIconHeight() > 0) {
-            double scale = Math.min(84.0 / healthIcon.getIconWidth(), 24.0 / healthIcon.getIconHeight());
-            lifeTextLabel.setIcon(new ImageIcon(healthIcon.getImage().getScaledInstance(
-                    Math.max(1, (int) Math.round(healthIcon.getIconWidth() * scale)),
-                    Math.max(1, (int) Math.round(healthIcon.getIconHeight() * scale)), Image.SCALE_SMOOTH)));
-            lifeTextLabel.setText("");
+        JPanel livesBox = transparent(new FlowLayout(FlowLayout.CENTER, 10, 0));
+        JLabel lifeText = label("남은 기회", 19);
+        ImageIcon healthIcon = loadLabelIcon(ImagePaths.TEXT_HEALTH, 100, 28);
+        if (healthIcon != null) {
+            lifeText.setIcon(healthIcon);
+            lifeText.setText("");
         }
-        lifeTextLabel.getAccessibleContext().setAccessibleName("남은 기회");
-        livesBox.add(lifeTextLabel);
+        lifeText.getAccessibleContext().setAccessibleName("남은 기회");
+        livesBox.add(lifeText);
         livesBox.add(hearts);
         JComponent livesStatus = boxed(livesBox);
-        livesStatus.setBorder(new EmptyBorder(7, 12, 7, 12));
+        livesStatus.setBorder(new EmptyBorder(7, 14, 9, 14));
         right.add(livesStatus);
 
-        scoreLabel.setFont(font(17));
+        scoreLabel.setFont(font(21));
         scoreLabel.setForeground(Theme.TEXT);
-        ImageIcon scoreIcon = loadLabelIcon(ImagePaths.TEXT_SCORE, 46, 25);
+        ImageIcon scoreIcon = loadLabelIcon(ImagePaths.TEXT_SCORE, 54, 29);
         if (scoreIcon != null) {
-            BufferedImage shiftedScore = new BufferedImage(
+            BufferedImage shifted = new BufferedImage(
                     scoreIcon.getIconWidth(), scoreIcon.getIconHeight() + 4, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = shiftedScore.createGraphics();
+            Graphics2D g = shifted.createGraphics();
             scoreIcon.paintIcon(null, g, 0, 3);
             g.dispose();
-            scoreLabel.setIcon(new ImageIcon(shiftedScore));
+            scoreLabel.setIcon(new ImageIcon(shifted));
         }
         scoreLabel.setIconTextGap(8);
         JComponent scoreBox = boxed(scoreLabel);
@@ -368,15 +488,12 @@ public class AcidRainPanel extends BackgroundPanel {
         right.add(scoreBox);
 
         JButton back = new RoundedButton("← 메인으로", 18);
-        back.setFont(font(15));
-        back.setPreferredSize(new Dimension(132, 42));
+        back.setFont(font(19));
+        back.setPreferredSize(new Dimension(150, 48));
         back.setBorder(new EmptyBorder(8, 12, 12, 18));
-        ImageIcon backIcon = new ImageIcon(ImagePaths.ROOT + ImagePaths.TEXT_GO_MAIN);
-        if (backIcon.getIconWidth() > 0 && backIcon.getIconHeight() > 0) {
-            double scale = Math.min(102.0 / backIcon.getIconWidth(), 24.0 / backIcon.getIconHeight());
-            back.setIcon(new ImageIcon(backIcon.getImage().getScaledInstance(
-                    Math.max(1, (int) Math.round(backIcon.getIconWidth() * scale)),
-                    Math.max(1, (int) Math.round(backIcon.getIconHeight() * scale)), Image.SCALE_SMOOTH)));
+        ImageIcon backIcon = loadLabelIcon(ImagePaths.TEXT_GO_MAIN, 118, 28);
+        if (backIcon != null) {
+            back.setIcon(backIcon);
             back.setText("");
             back.setBorder(new EmptyBorder(13, 12, 12, 18));
         }
@@ -384,30 +501,57 @@ public class AcidRainPanel extends BackgroundPanel {
         back.addActionListener(e -> goToMain());
         right.add(back);
 
-        header.add(right, BorderLayout.EAST);
+        JLabel title = label("산성비 게임", 38);
+        ImageIcon titleIcon = LogoIcon.load(ImagePaths.LOGO_RAIN, 200, 64);
+        if (titleIcon != null) {
+            title.setIcon(titleIcon);
+            title.setText("");
+        }
+        title.getAccessibleContext().setAccessibleName("산성비 게임");
+
+        JPanel header = new JPanel(null) {
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension r = right.getPreferredSize();
+                Dimension t = title.getPreferredSize();
+                return new Dimension(r.width + t.width, Math.max(r.height, t.height));
+            }
+
+            @Override
+            public void doLayout() {
+                Dimension r = right.getPreferredSize();
+                Dimension t = title.getPreferredSize();
+                int rightX = getWidth() - r.width;
+                right.setBounds(rightX, (getHeight() - r.height) / 2, r.width, r.height);
+                title.setBounds(0, (getHeight() - t.height) / 2, t.width, t.height);
+            }
+        };
+        header.setOpaque(false);
+        header.add(title);
+        header.add(right);
         return header;
     }
 
     private JComponent createCenter() {
-        JPanel center = transparent(new BorderLayout(14, 0));
+        JPanel center = transparent(new BorderLayout(CENTER_GAP, 0));
         center.add(canvas, BorderLayout.CENTER);
 
         JPanel review = new RoundedPanel(new BorderLayout());
         review.setBackground(Color.WHITE);
-        review.setBorder(new RoundedBorder(new Color(181, 222, 103), 2));
-        review.setPreferredSize(new Dimension(210, 0));
+        review.setBorder(new RoundedBorder(BORDER_GREEN, 2));
+        review.setPreferredSize(new Dimension(REVIEW_WIDTH, 0));
 
-        reviewTitle.setFont(font(17));
+        reviewTitle.setFont(font(21));
         reviewTitle.setForeground(Theme.TEXT);
         reviewTitle.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 2, 0, Theme.TEXT),
-                new EmptyBorder(10, 12, 8, 12)));
+                BorderFactory.createMatteBorder(0, 0, 2, 0, BORDER_GREEN),
+                new EmptyBorder(12, 14, 10, 14)));
         review.add(reviewTitle, BorderLayout.NORTH);
 
         JList<String> list = new JList<>(reviewModel);
-        list.setFont(Theme.REVIEW_FONT);
+        list.setFont(new Font(Font.DIALOG, Font.PLAIN, 19));
         list.setForeground(Theme.TEXT);
-        list.setFixedCellHeight(28);
+        list.setFixedCellHeight(36);
         list.setBorder(new EmptyBorder(6, 12, 6, 12));
         list.setFocusable(false);
         JScrollPane scroll = new JScrollPane(list);
@@ -418,50 +562,31 @@ public class AcidRainPanel extends BackgroundPanel {
         return center;
     }
 
-    private JComponent createInputBar() {
-        JPanel bar = transparent(new BorderLayout(0, 8));
-        bar.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(2, 0, 0, 0, Theme.TEXT),
-                new EmptyBorder(10, 0, 0, 0)));
-
-        guideLabel.setFont(font(16));
-        guideLabel.setForeground(Theme.TEXT);
-        bar.add(guideLabel, BorderLayout.NORTH);
-
-        JPanel row = transparent(new BorderLayout(12, 0));
-
-        inputField.setFont(new Font(Font.DIALOG, Font.PLAIN, 19));
-        inputField.setBorder(BorderFactory.createCompoundBorder(
-                new RoundedBorder(new Color(181, 222, 103), 2),
-                new EmptyBorder(6, 12, 6, 12)));
-        inputField.addActionListener(e -> submitAnswer());
-        row.add(inputField, BorderLayout.CENTER);
-
-        JPanel right = transparent(new FlowLayout(FlowLayout.LEFT, 12, 0));
-        submitButton.setFont(font(16));
-        ImageIcon enterIcon = loadLabelIcon(ImagePaths.TEXT_ENTER, 54, 30);
-        if (enterIcon != null) {
-            submitButton.setIcon(enterIcon);
-            submitButton.setText("");
-        }
-        submitButton.getAccessibleContext().setAccessibleName("입력");
-        submitButton.addActionListener(e -> {
-            submitAnswer();
-            inputField.requestFocusInWindow();
-        });
-        right.add(submitButton);
-
-        feedbackLabel.setFont(font(20));
-        feedbackLabel.setPreferredSize(new Dimension(220, 36));
-        right.add(feedbackLabel);
-        row.add(right, BorderLayout.EAST);
-
-        bar.add(row, BorderLayout.CENTER);
-        return bar;
+    private JTextField createInputField() {
+        JTextField field = new JTextField() {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(new Color(255, 255, 255, 170));
+                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+                g.setColor(Theme.TEXT);
+                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+                g.dispose();
+                super.paintComponent(graphics);
+            }
+        };
+        field.setOpaque(false);
+        field.setFont(new Font(Font.DIALOG, Font.PLAIN, 26));
+        field.setForeground(Theme.TEXT);
+        field.setHorizontalAlignment(SwingConstants.CENTER);
+        field.setBorder(new EmptyBorder(4, 14, 4, 14));
+        field.addActionListener(e -> submitAnswer());
+        return field;
     }
 
     private static ImageIcon loadLabelIcon(String name, int maxWidth, int maxHeight) {
-        return vocaland.ui.util.ImageAssets.load(ImagePaths.ROOT + name, maxWidth, maxHeight, -1, false);
+        return ImageAssets.load(ImagePaths.ROOT + name, maxWidth, maxHeight, -1, false);
     }
 
     private static Font font(int size) {
@@ -469,13 +594,23 @@ public class AcidRainPanel extends BackgroundPanel {
     }
 
     private static JLabel label(String text, int size) {
+        return label(text, size, Theme.TEXT);
+    }
+
+    private static JLabel label(String text, int size, Color color) {
         JLabel label = new JLabel(text);
         label.setFont(font(size));
-        label.setForeground(Theme.TEXT);
+        label.setForeground(color);
         return label;
     }
 
-    private static JPanel transparent(java.awt.LayoutManager layout) {
+    private static JButton button(String text, int size) {
+        JButton button = new RoundedButton(text, 14);
+        button.setFont(font(size));
+        return button;
+    }
+
+    private static JPanel transparent(LayoutManager layout) {
         JPanel panel = new JPanel(layout);
         panel.setOpaque(false);
         return panel;
@@ -491,7 +626,7 @@ public class AcidRainPanel extends BackgroundPanel {
             @Override
             public Dimension getPreferredSize() {
                 Dimension size = super.getPreferredSize();
-                return new Dimension(size.width, 42);
+                return new Dimension(size.width, Math.max(size.height, 48));
             }
 
             @Override
@@ -499,8 +634,7 @@ public class AcidRainPanel extends BackgroundPanel {
                 super.paintComponent(graphics);
                 Graphics2D g = (Graphics2D) graphics.create();
                 try {
-                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                            RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                     int width = getWidth() - 2;
                     int height = getHeight() - 6;
                     g.setColor(new Color(32, 50, 15, 65));
@@ -513,20 +647,56 @@ public class AcidRainPanel extends BackgroundPanel {
             }
         };
         box.setOpaque(false);
-        box.setBorder(new EmptyBorder(5, 12, 9, 12));
+        box.setBorder(new EmptyBorder(5, 16, 9, 16));
         content.setOpaque(false);
         box.add(content);
         return box;
     }
 
+    private static class AnswerCell extends JComponent {
+        private final String text;
+        private boolean revealed;
+
+        AnswerCell(String text, Font font, int width) {
+            this.text = text;
+            setFont(font);
+            setPreferredSize(new Dimension(width, 32));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    revealed = !revealed;
+                    repaint();
+                }
+            });
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            if (revealed) {
+                FontMetrics fm = g.getFontMetrics(getFont());
+                g.setFont(getFont());
+                g.setColor(Theme.TEXT);
+                g.drawString(text, 14, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
+            } else {
+                g.setColor(COVER);
+                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+            }
+            g.dispose();
+        }
+    }
+
     private static class HeartsView extends JComponent {
-        private static final int SIZE = 22;
+        private static final int SIZE = 28;
         private static final int GAP = 4;
         private final Image heart = loadHeart();
         private int lives = RainGame.START_LIVES;
 
         HeartsView() {
-            int count = RainGame.START_LIVES;
+            int count = RainGame.MAX_LIVES;
             setPreferredSize(new Dimension(count * SIZE + (count - 1) * GAP, SIZE));
         }
 
@@ -540,14 +710,13 @@ public class AcidRainPanel extends BackgroundPanel {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            for (int i = 0; i < RainGame.START_LIVES; i++) {
+            for (int i = 0; i < RainGame.MAX_LIVES; i++) {
                 int x = i * (SIZE + GAP);
-                boolean alive = i < lives;
-                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alive ? 1f : 0.2f));
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, i < lives ? 1f : 0.2f));
                 if (heart != null) {
                     g.drawImage(heart, x, 0, SIZE, SIZE, null);
                 } else {
-                    g.setColor(new Color(220, 50, 60));
+                    g.setColor(HEART);
                     g.setFont(new Font(Font.DIALOG, Font.BOLD, SIZE));
                     g.drawString("♥", x, SIZE - 3);
                 }
@@ -556,16 +725,8 @@ public class AcidRainPanel extends BackgroundPanel {
         }
 
         private static Image loadHeart() {
-            File file = new File("images", ImagePaths.GAME_HEART);
-            if (!file.isFile()) {
-                return null;
-            }
-            try {
-                BufferedImage image = ImageIO.read(file);
-                return image == null ? null : image.getScaledInstance(SIZE, SIZE, Image.SCALE_SMOOTH);
-            } catch (IOException e) {
-                return null;
-            }
+            ImageIcon icon = loadLabelIcon(ImagePaths.GAME_HEART, SIZE, SIZE);
+            return icon == null ? null : icon.getImage();
         }
     }
 
@@ -586,9 +747,10 @@ public class AcidRainPanel extends BackgroundPanel {
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
             AcidRainPanel panel = new AcidRainPanel();
-            panel.setOnBackToMain(() -> System.out.println("메인으로 이동 (팀 화면 전환에 연결 예정)"));
+            panel.setOnBackToMain(() -> System.out.println("메인으로 이동"));
             panel.setOnGameOver((score, level, missed) ->
                     System.out.println("게임 오버! 점수=" + score + ", 레벨=" + level + ", 놓친 단어=" + missed.size()));
+            panel.setOnCoinsEarned(coins -> System.out.println("코인 +" + coins));
 
             frame.setContentPane(panel);
             frame.setSize(1000, 750);

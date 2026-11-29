@@ -80,6 +80,13 @@ public final class LearningFlowTest {
                         }
                         check(pairs.length == 6 && unique.size() == 6, "Six distinct pairs");
                     }
+                    study.showDifficultySelection();
+                    button(study, difficulty).doClick(0);
+                    Set<String> nextPool = new HashSet<>();
+                    for (String[] word : study.getStudyWordPairs()) nextPool.add(word[0]);
+                    check(nextPool.size() == 20, "New lesson has 20 distinct words");
+                    check(java.util.Collections.disjoint(pool, nextPool),
+                            "Same difficulty uses new words on re-entry");
                 }
             } catch (Exception error) {
                 throw new RuntimeException(error);

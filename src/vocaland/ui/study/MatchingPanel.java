@@ -12,7 +12,10 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.HierarchyEvent;
 import java.util.ArrayList;
@@ -20,14 +23,18 @@ import java.util.Collections;
 import java.util.List;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
 
 public class MatchingPanel extends JPanel {
+    private final Runnable goMain;
     private List<String[]> wordPool;
     private String[][] pairs;
     private final JPanel grid = new JPanel(new GridLayout(0, 4, 12, 12));
@@ -59,6 +66,7 @@ public class MatchingPanel extends JPanel {
     private int previewSeconds = PREVIEW_SECONDS;
 
     public MatchingPanel(Runnable goMain, List<String[]> wordPairs) {
+        this.goMain = goMain;
         wordPool = List.copyOf(wordPairs);
         setLayout(new BorderLayout(0, 18));
         setBackground(BACKGROUND);
@@ -219,6 +227,7 @@ public class MatchingPanel extends JPanel {
 
             if (matchedPairs == pairs.length) {
                 setStatus("모든 짝을 맞췄어요!", Theme.TEXT);
+                showResults();
             } else {
                 setStatus("짝을 맞췄어요!", Theme.TEXT);
             }
@@ -243,6 +252,106 @@ public class MatchingPanel extends JPanel {
     private void setStatus(String message, Color color) {
         status.setText(message);
         status.setForeground(color);
+    }
+
+    private void showResults() {
+        JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(this),
+                "짝 맞추기 결과", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+
+        JPanel content = new JPanel(new BorderLayout(0, 16));
+        content.setBackground(BACKGROUND);
+        content.setBorder(new EmptyBorder(24, 28, 24, 28));
+
+        JPanel heading = new JPanel(new GridLayout(0, 1, 0, 8));
+        heading.setOpaque(false);
+        JLabel title = new JLabel("모든 짝을 맞췄어요!", SwingConstants.CENTER);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 26f));
+        title.setForeground(Theme.TEXT);
+        heading.add(title);
+        heading.add(new JLabel("맞춘 쌍 " + matchedPairs + "/" + pairs.length, SwingConstants.CENTER));
+        heading.add(new JLabel("노란 칸을 누르면 정답이 보이고, 다시 누르면 가려져요.",
+                SwingConstants.CENTER));
+        content.add(heading, BorderLayout.NORTH);
+
+        JPanel rows = new JPanel(new GridBagLayout());
+        rows.setBackground(new Color(225, 242, 252));
+        rows.setBorder(new EmptyBorder(10, 16, 10, 16));
+        Font wordFont = new Font(Font.DIALOG, Font.BOLD, 18);
+        int answerWidth = 0;
+        for (String[] pair : pairs) {
+            answerWidth = Math.max(answerWidth, getFontMetrics(wordFont).stringWidth(pair[1]));
+        }
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(4, 6, 4, 6);
+        for (int i = 0; i < pairs.length; i++) {
+            String[] pair = pairs[i];
+            c.gridy = i;
+            c.gridx = 0;
+            c.anchor = GridBagConstraints.EAST;
+            JLabel word = new JLabel(pair[0]);
+            word.setFont(wordFont);
+            word.setForeground(Theme.TEXT);
+            rows.add(word, c);
+            c.gridx = 1;
+            rows.add(new JLabel("→"), c);
+            c.gridx = 2;
+            c.anchor = GridBagConstraints.WEST;
+            JButton answer = new JButton("") {
+                @Override
+                protected void paintComponent(Graphics graphics) {
+                    Graphics2D g = (Graphics2D) graphics.create();
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(getBackground());
+                    g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                    g.dispose();
+                    super.paintComponent(graphics);
+                }
+            };
+            answer.setOpaque(false);
+            answer.setContentAreaFilled(false);
+            answer.setBorderPainted(false);
+            answer.setBorder(new EmptyBorder(0, 14, 0, 14));
+            answer.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            answer.setFont(wordFont);
+            answer.setForeground(Theme.TEXT);
+            answer.setBackground(new Color(255, 214, 79));
+            answer.setPreferredSize(new Dimension(answerWidth + 28, 36));
+            answer.getAccessibleContext().setAccessibleName("정답 보기");
+            answer.addActionListener(event -> {
+                boolean reveal = answer.getText().isEmpty();
+                answer.setText(reveal ? pair[1] : "");
+                answer.setBackground(reveal ? rows.getBackground() : new Color(255, 214, 79));
+                answer.getAccessibleContext().setAccessibleName(reveal ? pair[1] + ", 정답 가리기" : "정답 보기");
+            });
+            rows.add(answer, c);
+        }
+        JScrollPane scroll = new JScrollPane(rows);
+        scroll.setBorder(new LineBorder(new Color(181, 222, 103), 2, true));
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        scroll.setPreferredSize(new Dimension(Math.max(420, rows.getPreferredSize().width + 24),
+                Math.min(300, rows.getPreferredSize().height + 4)));
+        content.add(scroll, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 0));
+        actions.setOpaque(false);
+        RoundedButton retry = new RoundedButton("다시하기");
+        retry.addActionListener(event -> {
+            dialog.dispose();
+            startRound();
+        });
+        RoundedButton main = new RoundedButton("메인으로");
+        main.addActionListener(event -> {
+            dialog.dispose();
+            goMain.run();
+        });
+        actions.add(retry);
+        actions.add(main);
+        content.add(actions, BorderLayout.SOUTH);
+        dialog.setContentPane(content);
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
     }
 
     @Override

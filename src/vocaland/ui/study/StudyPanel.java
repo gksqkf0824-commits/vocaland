@@ -60,6 +60,7 @@ public class StudyPanel extends JPanel {
     private final Map<String, Word> viewedWords = new LinkedHashMap<>();
     private final Set<String> reviewEntries = new LinkedHashSet<>();
     private final List<Word> allWords;
+    private final Map<String, java.util.ArrayList<Word>> remainingLessons = new LinkedHashMap<>();
     private List<Word> words = List.of();
     private final Runnable goMain;
 
@@ -182,10 +183,7 @@ public class StudyPanel extends JPanel {
             }
             setButtonImage(button, difficulty, difficultyIcon);
             button.addActionListener(event -> {
-                java.util.ArrayList<Word> candidates = new java.util.ArrayList<>(
-                        allWords.stream().filter(word -> difficulty.equals(word.difficulty())).toList());
-                java.util.Collections.shuffle(candidates);
-                words = List.copyOf(candidates.subList(0, Math.min(20, candidates.size())));
+                words = selectNewLesson(difficulty);
                 restartStudy();
                 screenLayout.show(this, "study");
             });
@@ -195,6 +193,29 @@ public class StudyPanel extends JPanel {
         card.add(createMainButton(false), BorderLayout.SOUTH);
         selection.add(card);
         return selection;
+    }
+
+    private List<Word> selectNewLesson(String difficulty) {
+        List<Word> pool = allWords.stream()
+                .filter(word -> difficulty.equals(word.difficulty())).toList();
+        java.util.ArrayList<Word> remaining = remainingLessons.computeIfAbsent(
+                difficulty, key -> new java.util.ArrayList<>());
+        java.util.ArrayList<Word> selected = new java.util.ArrayList<>();
+        int size = Math.min(20, pool.size());
+        while (selected.size() < size) {
+            if (remaining.isEmpty()) {
+                remaining.addAll(pool);
+                java.util.Collections.shuffle(remaining);
+                // 새 순환에서도 직전 학습 단어는 가능한 한 뒤로 미룬다.
+                Set<String> previousIds = new LinkedHashSet<>();
+                for (Word word : words) previousIds.add(word.id());
+                remaining.sort(java.util.Comparator.comparing(word -> previousIds.contains(word.id())));
+            }
+            int index = 0;
+            while (selected.contains(remaining.get(index))) index++;
+            selected.add(remaining.remove(index));
+        }
+        return List.copyOf(selected);
     }
 
     private void bindNavigationKey(JPanel study, String key, String actionName,

@@ -8,7 +8,7 @@ U002|C03|false
 U002|C04|false
 U001|C03|true
 U003|C03|true
-U002|C09|true
+U002|C09|false
 U002|C10|false
 U004|C03|true
 U004|B01|true
@@ -18,10 +18,13 @@ U002|H01|false
 U003|H01|true
 U004|H01|true
 U002|H02|true
-U002|B03|true
-U002|BG02|true
+U002|B03|false
+U002|BG02|false
 U002|BG03|false
-U002|B02|false
+U002|B02|true
 U002|BG05|false
 U002|BG06|false
-U002|BG04|false
+U002|BG04|true
+U002|H03|false
+U002|C05|false
+U002|C06|true
